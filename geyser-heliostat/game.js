@@ -541,6 +541,7 @@
   function endGame(won) {
     state.running = false;
     if (animationId) cancelAnimationFrame(animationId);
+    updateHUD(Math.min(1, state.dayTime / DAY_DURATION));
     overlayTitle.textContent = won ? "SHIFT COMPLETE" : "COLLECTORS DARK";
     overlayDesc.textContent = won
       ? `You kept the geothermal collectors illuminated all day! Final Score: ${Math.floor(state.score)}`
