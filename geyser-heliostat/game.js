@@ -6,6 +6,7 @@
   const overlayTitle = document.getElementById("overlay-title");
   const overlayDesc = document.getElementById("overlay-desc");
   const startBtn = document.getElementById("start-btn");
+  const retryBtn = document.getElementById("retry-btn");
 
   const daylightFill = document.getElementById("daylight-fill");
   const daylightText = document.getElementById("daylight-text");
@@ -470,13 +471,39 @@
     keys.delete(e.code);
   });
 
-  canvas.addEventListener("click", () => {
-    if (state.running) {
+  function getCanvasPointer(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * W,
+      y: ((e.clientY - rect.top) / rect.height) * H
+    };
+  }
+
+  canvas.addEventListener("click", (e) => {
+    if (!state.running) return;
+    const pt = getCanvasPointer(e);
+    let nearest = null;
+    let bestDist = 90;
+    for (const m of state.mirrors) {
+      const d = Math.hypot(m.x - pt.x, m.y - pt.y);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = m;
+      }
+    }
+    if (nearest) {
+      const target = state.collectors[nearest.targetId];
+      if (target) {
+        nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
+        spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
+      }
+    } else {
       calibrateNearestMirror(0);
     }
   });
 
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
 
   // Initial render behind the start overlay
   createLevel();

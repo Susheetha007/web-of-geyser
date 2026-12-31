@@ -29,7 +29,10 @@ body {
 }
 
 .game-shell {
-  width: min(980px, 100%);
+  width: min(980px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -118,7 +121,9 @@ body {
 .canvas-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 960 / 580;
+  max-height: calc(100vh - 150px);
+  aspect-ratio: 960 / 540;
+  margin: 0 auto;
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -228,4 +233,42 @@ kbd {
 
 .start-btn:active {
   transform: translateY(1px);
+}
+
+.instructions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: rgba(8, 14, 18, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.instructions-bar strong {
+  color: var(--text);
+}
+
+.retry-btn {
+  appearance: none;
+  border: 1px solid #365669;
+  background: #1a2d38;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.retry-btn:hover {
+  background: #233c4a;
+  border-color: var(--geyser);
 }
