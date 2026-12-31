@@ -136,12 +136,13 @@
   }
 
   function applyMirrorAim(mirror) {
-    if (!mirror) return false;
+    if (!mirror || mirror.state === "completed") return false;
     const target = state.collectors[mirror.targetId];
     if (!target) return false;
     mirror.angle = Math.atan2(target.y - mirror.y, target.x - mirror.x);
     mirror.state = "completed";
     state.hintActive = false;
+    state.score += 50;
     spawnSteam(mirror.x, mirror.y, "rgba(255, 224, 102, 0.85)");
     return true;
   }
@@ -257,7 +258,7 @@
         const proj = dx * bx + dy * by;
         if (proj > 0 && proj < 520) {
           const perp = Math.abs(dx * by - dy * bx);
-          if (perp < 28) {
+          if (perp < c.radius + 8) {
             c.lit = true;
           }
         }
@@ -558,6 +559,7 @@
   });
 
   window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
     keys.add(e.code);
     if (e.code === "KeyE" && state.running) {
       calibrateNearestMirror(0);
