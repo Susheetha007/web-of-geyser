@@ -209,7 +209,6 @@
     }
 
     if (keys.has("KeyQ")) calibrateNearestMirror(-2.2 * dt);
-    if (keys.has("KeyR")) calibrateNearestMirror(2.2 * dt);
 
     // Update geyser vents (inactive hazards in calm starter stage)
     for (const g of state.geysers) {
@@ -544,8 +543,8 @@
     updateHUD(Math.min(1, state.dayTime / DAY_DURATION));
     overlayTitle.textContent = won ? "SHIFT COMPLETE" : "COLLECTORS DARK";
     overlayDesc.textContent = won
-      ? `You kept the geothermal collectors illuminated all day! Final Score: ${Math.floor(state.score)}`
-      : `Illumination dropped to 0%. Final Score: ${Math.floor(state.score)}`;
+      ? `Success: You kept the geothermal collectors illuminated all day! Final Score: ${Math.floor(state.score)}`
+      : `Failed: Collector illumination dropped to 0% before dusk. Final Score: ${Math.floor(state.score)}`;
     startBtn.textContent = "PLAY AGAIN";
     overlay.classList.remove("hidden");
   }
@@ -564,6 +563,8 @@
     keys.add(e.code);
     if (e.code === "KeyE" && state.running) {
       calibrateNearestMirror(0);
+    } else if (e.code === "KeyR") {
+      startGame();
     }
   });
 
