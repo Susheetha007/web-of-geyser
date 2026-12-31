@@ -135,6 +135,17 @@
     });
   }
 
+  function applyMirrorAim(mirror) {
+    if (!mirror) return false;
+    const target = state.collectors[mirror.targetId];
+    if (!target) return false;
+    mirror.angle = Math.atan2(target.y - mirror.y, target.x - mirror.x);
+    mirror.state = "completed";
+    state.hintActive = false;
+    spawnSteam(mirror.x, mirror.y, "rgba(255, 224, 102, 0.85)");
+    return true;
+  }
+
   function calibrateNearestMirror(manualDelta = 0) {
     const p = state.player;
     let nearest = null;
@@ -153,14 +164,7 @@
       return;
     }
 
-    // Auto-track the collector assigned to this mount
-    const target = state.collectors[nearest.targetId];
-    if (target) {
-      nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
-      nearest.state = "completed";
-      state.hintActive = false;
-      spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
-    }
+    applyMirrorAim(nearest);
   }
 
   function update(dt) {
@@ -536,6 +540,15 @@
     overlay.classList.remove("hidden");
   }
 
+  function clearHeldInputs() {
+    keys.clear();
+  }
+
+  window.addEventListener("blur", clearHeldInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldInputs();
+  });
+
   window.addEventListener("keydown", (e) => {
     keys.add(e.code);
     if (e.code === "KeyE" && state.running) {
@@ -568,13 +581,7 @@
       }
     }
     if (nearest) {
-      const target = state.collectors[nearest.targetId];
-      if (target) {
-        nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
-        nearest.state = "completed";
-        state.hintActive = false;
-        spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
-      }
+      applyMirrorAim(nearest);
     } else {
       calibrateNearestMirror(0);
     }
