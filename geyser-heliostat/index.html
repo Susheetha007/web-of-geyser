@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geyser Heliostat</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="hud-bar">
+      <div class="hud-group">
+        <span class="hud-label">DAYLIGHT</span>
+        <div class="progress-track">
+          <div id="daylight-fill" class="progress-fill daylight-fill"></div>
+        </div>
+        <span id="daylight-text" class="hud-value">06:00</span>
+      </div>
+
+      <div class="hud-group">
+        <span class="hud-label">ILLUMINATION</span>
+        <div class="progress-track">
+          <div id="illumination-fill" class="progress-fill illumination-fill"></div>
+        </div>
+        <span id="illumination-text" class="hud-value">0%</span>
+      </div>
+
+      <div class="hud-group">
+        <span class="hud-label">DUAL BATTERY</span>
+        <div class="dual-battery" id="dual-battery">
+          <div class="battery-cell">
+            <div id="battery-a" class="battery-fill"></div>
+          </div>
+          <div class="battery-cell">
+            <div id="battery-b" class="battery-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <span class="hud-label">SCORE</span>
+        <span id="score-text" class="hud-value">0</span>
+      </div>
+    </header>
+
+    <div class="canvas-wrap">
+      <canvas id="game-canvas" width="960" height="580"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">GEOTHERMAL BASIN OPERATIONS</p>
+          <h1 id="overlay-title">GEYSER HELIOSTAT</h1>
+          <p id="overlay-desc" class="overlay-desc">
+            Operate your vent-stream heliostat rig across the geothermal basin.
+            Align sun-mirror mounts to keep moving collectors illuminated all day
+            while managing your dual-battery dash before geyser eruptions block the route.
+          </p>
+          <div class="controls-grid">
+            <div><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move Rig</div>
+            <div><kbd>Shift</kbd> / <kbd>Space</kbd> High-Speed Dash</div>
+            <div><kbd>E</kbd> / <kbd>Click</kbd> Calibrate Mirror Mount</div>
+            <div><kbd>Q</kbd> / <kbd>R</kbd> Rotate Mirror Fine</div>
+          </div>
+          <button id="start-btn" class="start-btn" type="button">START SHIFT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,484 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const overlay = document.getElementById("overlay");
+  const overlayTitle = document.getElementById("overlay-title");
+  const overlayDesc = document.getElementById("overlay-desc");
+  const startBtn = document.getElementById("start-btn");
+
+  const daylightFill = document.getElementById("daylight-fill");
+  const daylightText = document.getElementById("daylight-text");
+  const illuminationFill = document.getElementById("illumination-fill");
+  const illuminationText = document.getElementById("illumination-text");
+  const batteryAEl = document.getElementById("battery-a");
+  const batteryBEl = document.getElementById("battery-b");
+  const scoreText = document.getElementById("score-text");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const DAY_DURATION = 75; // seconds for full dawn-to-dusk shift
+
+  const keys = new Set();
+  let animationId = null;
+  let lastTime = 0;
+
+  const state = {
+    running: false,
+    dayTime: 0,
+    score: 0,
+    illuminationAvg: 0,
+    sunAngle: -Math.PI * 0.75,
+    player: {
+      x: 480,
+      y: 310,
+      radius: 16,
+      vx: 0,
+      vy: 0,
+      speed: 195,
+      dashSpeed: 410,
+      battery: 200, // Dual battery: 0..200 (100 per cell)
+      dashing: false,
+      stunTimer: 0,
+      facing: 0
+    },
+    mirrors: [],
+    collectors: [],
+    geysers: [],
+    particles: []
+  };
+
+  function createLevel() {
+    state.dayTime = 0;
+    state.score = 0;
+    state.illuminationAvg = 100;
+    state.player.x = 480;
+    state.player.y = 300;
+    state.player.battery = 200;
+    state.player.stunTimer = 0;
+
+    // Heliostat sun-mirror mounts placed across the basin
+    state.mirrors = [
+      { id: 1, x: 200, y: 170, angle: 0.4, targetId: 0, active: true },
+      { id: 2, x: 760, y: 170, angle: 2.6, targetId: 1, active: true },
+      { id: 3, x: 210, y: 440, angle: -0.5, targetId: 0, active: true },
+      { id: 4, x: 750, y: 440, angle: -2.5, targetId: 1, active: true }
+    ];
+
+    // Moving collectors patrolling along geothermal rails
+    state.collectors = [
+      {
+        x: 340,
+        y: 120,
+        ax: 280,
+        ay: 120,
+        bx: 680,
+        by: 120,
+        t: 0.2,
+        dir: 1,
+        speed: 0.14,
+        charge: 100,
+        lit: false
+      },
+      {
+        x: 480,
+        y: 490,
+        ax: 300,
+        ay: 490,
+        bx: 660,
+        by: 490,
+        t: 0.7,
+        dir: -1,
+        speed: 0.16,
+        charge: 100,
+        lit: false
+      }
+    ];
+
+    // Geothermal geysers with pressure cycles that block routes when erupting
+    state.geysers = [
+      { x: 350, y: 290, radius: 34, cycle: 7.5, timer: 1.5, eruptDuration: 2.2, erupting: false },
+      { x: 610, y: 290, radius: 34, cycle: 8.5, timer: 4.8, eruptDuration: 2.2, erupting: false },
+      { x: 480, y: 195, radius: 30, cycle: 9.0, timer: 6.2, eruptDuration: 2.0, erupting: false },
+      { x: 480, y: 395, radius: 30, cycle: 9.5, timer: 3.0, eruptDuration: 2.0, erupting: false }
+    ];
+
+    state.particles = [];
+  }
+
+  function spawnSteam(x, y, color = "rgba(180, 235, 255, 0.7)") {
+    state.particles.push({
+      x: x + (Math.random() - 0.5) * 16,
+      y: y + (Math.random() - 0.5) * 16,
+      vx: (Math.random() - 0.5) * 40,
+      vy: -25 - Math.random() * 45,
+      life: 0.6 + Math.random() * 0.4,
+      maxLife: 1.0,
+      size: 4 + Math.random() * 6,
+      color
+    });
+  }
+
+  function calibrateNearestMirror(manualDelta = 0) {
+    const p = state.player;
+    let nearest = null;
+    let bestDist = 72;
+    for (const m of state.mirrors) {
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = m;
+      }
+    }
+    if (!nearest) return;
+
+    if (manualDelta !== 0) {
+      nearest.angle += manualDelta;
+      return;
+    }
+
+    // Auto-track the collector assigned to this mount
+    const target = state.collectors[nearest.targetId];
+    if (target) {
+      nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
+      spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
+    }
+  }
+
+  function update(dt) {
+    state.dayTime += dt;
+    const progress = Math.min(1, state.dayTime / DAY_DURATION);
+    // Sun sweeps from east (-135 deg) to west (-45 deg)
+    state.sunAngle = -Math.PI * 0.85 + progress * Math.PI * 0.7;
+
+    // Player movement & dual-battery dash
+    const p = state.player;
+    if (p.stunTimer > 0) {
+      p.stunTimer = Math.max(0, p.stunTimer - dt);
+    } else {
+      let mx = 0;
+      let my = 0;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) my -= 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) my += 1;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) mx -= 1;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) mx += 1;
+
+      const len = Math.hypot(mx, my);
+      if (len > 0) {
+        mx /= len;
+        my /= len;
+        p.facing = Math.atan2(my, mx);
+      }
+
+      const wantsDash = keys.has("ShiftLeft") || keys.has("ShiftRight") || keys.has("Space");
+      p.dashing = wantsDash && len > 0 && p.battery > 2;
+
+      if (p.dashing) {
+        p.battery = Math.max(0, p.battery - 52 * dt);
+        if (Math.random() < 0.5) spawnSteam(p.x, p.y, "rgba(86, 240, 140, 0.65)");
+      } else {
+        p.battery = Math.min(200, p.battery + 22 * dt);
+      }
+
+      const spd = p.dashing ? p.dashSpeed : p.speed;
+      p.x = Math.max(28, Math.min(W - 28, p.x + mx * spd * dt));
+      p.y = Math.max(28, Math.min(H - 28, p.y + my * spd * dt));
+    }
+
+    if (keys.has("KeyQ")) calibrateNearestMirror(-2.2 * dt);
+    if (keys.has("KeyR")) calibrateNearestMirror(2.2 * dt);
+
+    // Update geyser eruption pressure cycles
+    for (const g of state.geysers) {
+      g.timer = (g.timer + dt) % g.cycle;
+      g.erupting = g.timer >= g.cycle - g.eruptDuration;
+      if (g.erupting && Math.random() < 0.45) {
+        spawnSteam(g.x, g.y, "rgba(77, 226, 255, 0.75)");
+      }
+
+      // Push player away if caught in an active eruption
+      const dist = Math.hypot(p.x - g.x, p.y - g.y);
+      if (g.erupting && dist < g.radius + p.radius) {
+        const ang = Math.atan2(p.y - g.y, p.x - g.x);
+        p.x = g.x + Math.cos(ang) * (g.radius + p.radius + 6);
+        p.y = g.y + Math.sin(ang) * (g.radius + p.radius + 6);
+        p.stunTimer = 0.28;
+      }
+    }
+
+    // Update moving collectors
+    for (const c of state.collectors) {
+      c.t += c.dir * c.speed * dt;
+      if (c.t >= 1) {
+        c.t = 1;
+        c.dir = -1;
+      } else if (c.t <= 0) {
+        c.t = 0;
+        c.dir = 1;
+      }
+      c.x = c.ax + (c.bx - c.ax) * c.t;
+      c.y = c.ay + (c.by - c.ay) * c.t;
+      c.lit = false;
+    }
+
+    // Check reflected sunbeams from each mirror mount
+    for (const m of state.mirrors) {
+      const bx = Math.cos(m.angle);
+      const by = Math.sin(m.angle);
+      for (const c of state.collectors) {
+        const dx = c.x - m.x;
+        const dy = c.y - m.y;
+        const proj = dx * bx + dy * by;
+        if (proj > 0 && proj < 520) {
+          const perp = Math.abs(dx * by - dy * bx);
+          if (perp < 28) {
+            c.lit = true;
+          }
+        }
+      }
+    }
+
+    let totalCharge = 0;
+    for (const c of state.collectors) {
+      if (c.lit) {
+        c.charge = Math.min(100, c.charge + 18 * dt);
+        state.score += 25 * dt;
+      } else {
+        c.charge = Math.max(0, c.charge - 12 * dt);
+      }
+      totalCharge += c.charge;
+    }
+    state.illuminationAvg = totalCharge / state.collectors.length;
+
+    // Update particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    updateHUD(progress);
+
+    // End conditions
+    if (state.illuminationAvg <= 0) {
+      endGame(false);
+    } else if (progress >= 1) {
+      endGame(true);
+    }
+  }
+
+  function updateHUD(progress) {
+    daylightFill.style.width = `${(progress * 100).toFixed(1)}%`;
+    const hour = 6 + Math.floor(progress * 12);
+    const min = Math.floor(((progress * 12) % 1) * 60);
+    daylightText.textContent = `${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+
+    illuminationFill.style.width = `${state.illuminationAvg.toFixed(0)}%`;
+    illuminationText.textContent = `${Math.round(state.illuminationAvg)}%`;
+
+    const cellA = Math.min(100, state.player.battery);
+    const cellB = Math.max(0, state.player.battery - 100);
+    batteryAEl.style.width = `${cellA}%`;
+    batteryBEl.style.width = `${cellB}%`;
+
+    scoreText.textContent = Math.floor(state.score).toString();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Geothermal basin floor
+    const grad = ctx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 560);
+    grad.addColorStop(0, "#132630");
+    grad.addColorStop(1, "#091117");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle basin grid
+    ctx.strokeStyle = "rgba(77, 226, 255, 0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 40; x < W; x += 40) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 40; y < H; y += 40) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Collector rails
+    for (const c of state.collectors) {
+      ctx.strokeStyle = "#294657";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(c.ax, c.ay);
+      ctx.lineTo(c.bx, c.by);
+      ctx.stroke();
+    }
+
+    // Geysers (pressure cycle telegraph + eruption)
+    for (const g of state.geysers) {
+      const pressure = g.timer / g.cycle;
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.radius, 0, Math.PI * 2);
+      ctx.fillStyle = g.erupting ? "rgba(77, 226, 255, 0.35)" : "rgba(25, 48, 60, 0.8)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = g.erupting ? "#4de2ff" : "#2f5b70";
+      ctx.stroke();
+
+      // Pressure ring
+      ctx.beginPath();
+      ctx.arc(g.x, g.y, g.radius * pressure, 0, Math.PI * 2);
+      ctx.strokeStyle = g.erupting ? "#ff5c4d" : "rgba(255, 190, 59, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Reflected sunbeams from mirror mounts
+    for (const m of state.mirrors) {
+      const ex = m.x + Math.cos(m.angle) * 520;
+      const ey = m.y + Math.sin(m.angle) * 520;
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 230, 128, 0.28)";
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 244, 179, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Mirror mounts
+    for (const m of state.mirrors) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.fillStyle = "#1c3340";
+      ctx.strokeStyle = "#4de2ff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.rotate(m.angle);
+      ctx.fillStyle = "#ffe680";
+      ctx.fillRect(-4, -14, 8, 28);
+      ctx.restore();
+    }
+
+    // Moving collectors
+    for (const c of state.collectors) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.fillStyle = c.lit ? "#ffbe3b" : "#355363";
+      ctx.strokeStyle = c.lit ? "#fff3b0" : "#6f92a3";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Collector charge arc
+      ctx.beginPath();
+      ctx.arc(0, 0, 25, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * c.charge) / 100);
+      ctx.strokeStyle = c.charge > 35 ? "#56f08c" : "#ff5c4d";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Steam & dash particles
+    for (const pt of state.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Player vent-stream heliostat rig
+    const p = state.player;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.facing);
+    ctx.fillStyle = p.stunTimer > 0 ? "#ff5c4d" : p.dashing ? "#56f08c" : "#ffbe3b";
+    ctx.strokeStyle = "#e6f2f5";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(18, 0);
+    ctx.lineTo(-13, -12);
+    ctx.lineTo(-8, 0);
+    ctx.lineTo(-13, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function loop(timestamp) {
+    if (!state.running) return;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000 || 0.016);
+    lastTime = timestamp;
+    update(dt);
+    draw();
+    animationId = requestAnimationFrame(loop);
+  }
+
+  function startGame() {
+    createLevel();
+    state.running = true;
+    overlay.classList.add("hidden");
+    lastTime = performance.now();
+    if (animationId) cancelAnimationFrame(animationId);
+    animationId = requestAnimationFrame(loop);
+  }
+
+  function endGame(won) {
+    state.running = false;
+    if (animationId) cancelAnimationFrame(animationId);
+    overlayTitle.textContent = won ? "SHIFT COMPLETE" : "COLLECTORS DARK";
+    overlayDesc.textContent = won
+      ? `You kept the geothermal collectors illuminated all day! Final Score: ${Math.floor(state.score)}`
+      : `Illumination dropped to 0%. Final Score: ${Math.floor(state.score)}`;
+    startBtn.textContent = "PLAY AGAIN";
+    overlay.classList.remove("hidden");
+  }
+
+  window.addEventListener("keydown", (e) => {
+    keys.add(e.code);
+    if (e.code === "KeyE" && state.running) {
+      calibrateNearestMirror(0);
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  canvas.addEventListener("click", () => {
+    if (state.running) {
+      calibrateNearestMirror(0);
+    }
+  });
+
+  startBtn.addEventListener("click", startGame);
+
+  // Initial render behind the start overlay
+  createLevel();
+  draw();
+})();
