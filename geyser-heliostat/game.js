@@ -447,6 +447,14 @@
       ctx.fill();
       ctx.stroke();
 
+      // Visible solar spot when reflected beam overlaps the collector
+      if (c.lit) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 220, 0.9)";
+        ctx.fill();
+      }
+
       // Collector charge arc
       ctx.beginPath();
       ctx.arc(0, 0, 25, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * c.charge) / 100);
