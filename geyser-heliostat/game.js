@@ -30,6 +30,7 @@
     score: 0,
     illuminationAvg: 0,
     sunAngle: -Math.PI * 0.75,
+    hintActive: true,
     player: {
       x: 480,
       y: 310,
@@ -53,6 +54,7 @@
     state.dayTime = 0;
     state.score = 0;
     state.illuminationAvg = 100;
+    state.hintActive = true;
     state.player.x = 480;
     state.player.y = 300;
     state.player.battery = 200;
@@ -96,12 +98,12 @@
       }
     ];
 
-    // Geothermal geysers with pressure cycles that block routes when erupting
+    // Calm geothermal vents (later eruption hazards kept inactive in starter stage)
     state.geysers = [
-      { x: 350, y: 290, radius: 34, cycle: 7.5, timer: 1.5, eruptDuration: 2.2, erupting: false },
-      { x: 610, y: 290, radius: 34, cycle: 8.5, timer: 4.8, eruptDuration: 2.2, erupting: false },
-      { x: 480, y: 195, radius: 30, cycle: 9.0, timer: 6.2, eruptDuration: 2.0, erupting: false },
-      { x: 480, y: 395, radius: 30, cycle: 9.5, timer: 3.0, eruptDuration: 2.0, erupting: false }
+      { x: 350, y: 270, radius: 32, cycle: 7.5, timer: 1.5, eruptDuration: 2.2, erupting: false, activeHazard: false },
+      { x: 610, y: 270, radius: 32, cycle: 8.5, timer: 4.8, eruptDuration: 2.2, erupting: false, activeHazard: false },
+      { x: 480, y: 185, radius: 28, cycle: 9.0, timer: 6.2, eruptDuration: 2.0, erupting: false, activeHazard: false },
+      { x: 480, y: 375, radius: 28, cycle: 9.5, timer: 3.0, eruptDuration: 2.0, erupting: false, activeHazard: false }
     ];
 
     state.particles = [];
@@ -142,6 +144,7 @@
     const target = state.collectors[nearest.targetId];
     if (target) {
       nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
+      state.hintActive = false;
       spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
     }
   }
@@ -189,8 +192,12 @@
     if (keys.has("KeyQ")) calibrateNearestMirror(-2.2 * dt);
     if (keys.has("KeyR")) calibrateNearestMirror(2.2 * dt);
 
-    // Update geyser eruption pressure cycles
+    // Update geyser vents (inactive hazards in calm starter stage)
     for (const g of state.geysers) {
+      if (!g.activeHazard) {
+        g.erupting = false;
+        continue;
+      }
       g.timer = (g.timer + dt) % g.cycle;
       g.erupting = g.timer >= g.cycle - g.eruptDuration;
       if (g.erupting && Math.random() < 0.45) {
@@ -290,12 +297,21 @@
   function draw() {
     ctx.clearRect(0, 0, W, H);
 
-    // Geothermal basin floor
+    // Geothermal basin floor (low-contrast muted background)
     const grad = ctx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 560);
-    grad.addColorStop(0, "#132630");
-    grad.addColorStop(1, "#091117");
+    grad.addColorStop(0, "#101e26");
+    grad.addColorStop(1, "#070d12");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
+
+    // Subtle basin contour rings
+    ctx.strokeStyle = "rgba(77, 226, 255, 0.05)";
+    ctx.lineWidth = 2;
+    for (const r of [140, 250, 360]) {
+      ctx.beginPath();
+      ctx.ellipse(W / 2, H / 2, r * 1.35, r * 0.75, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Subtle basin grid
     ctx.strokeStyle = "rgba(77, 226, 255, 0.06)";
@@ -402,6 +418,32 @@
       ctx.restore();
     }
 
+    // First-interaction hint (removed after first successful calibration)
+    if (state.hintActive && state.mirrors.length > 0) {
+      const m0 = state.mirrors[0];
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 230, 128, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(m0.x, m0.y, 28, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "rgba(10, 18, 24, 0.9)";
+      ctx.strokeStyle = "#ffe680";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(m0.x - 10, m0.y - 58, 230, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffe680";
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.fillText("Press E or Click mount to align beam", m0.x, m0.y - 41);
+      ctx.restore();
+    }
+
     // Steam & dash particles
     for (const pt of state.particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -495,6 +537,7 @@
       const target = state.collectors[nearest.targetId];
       if (target) {
         nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
+        state.hintActive = false;
         spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
       }
     } else {
