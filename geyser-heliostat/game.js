@@ -33,8 +33,11 @@
     hintActive: true,
     player: {
       x: 480,
-      y: 310,
+      y: 300,
+      shape: "triangle",
       radius: 16,
+      state: "idle",
+      reset: { x: 480, y: 300, battery: 200, facing: 0, state: "idle" },
       vx: 0,
       vy: 0,
       speed: 195,
@@ -55,17 +58,19 @@
     state.score = 0;
     state.illuminationAvg = 100;
     state.hintActive = true;
-    state.player.x = 480;
-    state.player.y = 300;
-    state.player.battery = 200;
+    state.player.x = state.player.reset.x;
+    state.player.y = state.player.reset.y;
+    state.player.battery = state.player.reset.battery;
+    state.player.facing = state.player.reset.facing;
+    state.player.state = state.player.reset.state;
     state.player.stunTimer = 0;
 
     // Heliostat sun-mirror mounts placed across the basin
     state.mirrors = [
-      { id: 1, x: 200, y: 170, angle: 0.4, targetId: 0, active: true },
-      { id: 2, x: 760, y: 170, angle: 2.6, targetId: 1, active: true },
-      { id: 3, x: 210, y: 440, angle: -0.5, targetId: 0, active: true },
-      { id: 4, x: 750, y: 440, angle: -2.5, targetId: 1, active: true }
+      { id: 1, x: 200, y: 170, shape: "circle", radius: 18, angle: 0.4, targetId: 0, state: "idle", reset: { angle: 0.4, state: "idle" } },
+      { id: 2, x: 760, y: 170, shape: "circle", radius: 18, angle: 2.6, targetId: 1, state: "idle", reset: { angle: 2.6, state: "idle" } },
+      { id: 3, x: 210, y: 440, shape: "circle", radius: 18, angle: -0.5, targetId: 0, state: "idle", reset: { angle: -0.5, state: "idle" } },
+      { id: 4, x: 750, y: 440, shape: "circle", radius: 18, angle: -2.5, targetId: 1, state: "idle", reset: { angle: -2.5, state: "idle" } }
     ];
 
     // Moving collectors patrolling along geothermal rails
@@ -77,11 +82,15 @@
         ay: 120,
         bx: 680,
         by: 120,
+        shape: "circle",
+        radius: 20,
         t: 0.2,
         dir: 1,
         speed: 0.14,
         charge: 100,
-        lit: false
+        lit: false,
+        state: "idle",
+        reset: { t: 0.2, dir: 1, charge: 100, state: "idle" }
       },
       {
         x: 480,
@@ -90,20 +99,24 @@
         ay: 490,
         bx: 660,
         by: 490,
+        shape: "circle",
+        radius: 20,
         t: 0.7,
         dir: -1,
         speed: 0.16,
         charge: 100,
-        lit: false
+        lit: false,
+        state: "idle",
+        reset: { t: 0.7, dir: -1, charge: 100, state: "idle" }
       }
     ];
 
     // Calm geothermal vents (later eruption hazards kept inactive in starter stage)
     state.geysers = [
-      { x: 350, y: 270, radius: 32, cycle: 7.5, timer: 1.5, eruptDuration: 2.2, erupting: false, activeHazard: false },
-      { x: 610, y: 270, radius: 32, cycle: 8.5, timer: 4.8, eruptDuration: 2.2, erupting: false, activeHazard: false },
-      { x: 480, y: 185, radius: 28, cycle: 9.0, timer: 6.2, eruptDuration: 2.0, erupting: false, activeHazard: false },
-      { x: 480, y: 375, radius: 28, cycle: 9.5, timer: 3.0, eruptDuration: 2.0, erupting: false, activeHazard: false }
+      { x: 350, y: 270, shape: "circle", radius: 32, cycle: 7.5, timer: 1.5, eruptDuration: 2.2, erupting: false, activeHazard: false, state: "idle", reset: { timer: 1.5, erupting: false, state: "idle" } },
+      { x: 610, y: 270, shape: "circle", radius: 32, cycle: 8.5, timer: 4.8, eruptDuration: 2.2, erupting: false, activeHazard: false, state: "idle", reset: { timer: 4.8, erupting: false, state: "idle" } },
+      { x: 480, y: 185, shape: "circle", radius: 28, cycle: 9.0, timer: 6.2, eruptDuration: 2.0, erupting: false, activeHazard: false, state: "idle", reset: { timer: 6.2, erupting: false, state: "idle" } },
+      { x: 480, y: 375, shape: "circle", radius: 28, cycle: 9.5, timer: 3.0, eruptDuration: 2.0, erupting: false, activeHazard: false, state: "idle", reset: { timer: 3.0, erupting: false, state: "idle" } }
     ];
 
     state.particles = [];
@@ -144,6 +157,7 @@
     const target = state.collectors[nearest.targetId];
     if (target) {
       nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
+      nearest.state = "completed";
       state.hintActive = false;
       spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
     }
@@ -246,13 +260,23 @@
       }
     }
 
+    // Update mirror mount selection state based on player proximity
+    for (const m of state.mirrors) {
+      const dist = Math.hypot(m.x - p.x, m.y - p.y);
+      if (m.state !== "completed") {
+        m.state = dist < 72 ? "selected" : "idle";
+      }
+    }
+
     let totalCharge = 0;
     for (const c of state.collectors) {
       if (c.lit) {
         c.charge = Math.min(100, c.charge + 18 * dt);
         state.score += 25 * dt;
+        c.state = c.charge >= 100 ? "completed" : "selected";
       } else {
         c.charge = Math.max(0, c.charge - 12 * dt);
+        c.state = "idle";
       }
       totalCharge += c.charge;
     }
@@ -379,33 +403,43 @@
       ctx.restore();
     }
 
-    // Mirror mounts
+    // Mirror mounts (distinct idle, selected, completed states)
     for (const m of state.mirrors) {
       ctx.save();
       ctx.translate(m.x, m.y);
-      ctx.fillStyle = "#1c3340";
-      ctx.strokeStyle = "#4de2ff";
-      ctx.lineWidth = 2;
+      if (m.state === "selected") {
+        ctx.beginPath();
+        ctx.arc(0, 0, m.radius + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.fillStyle = m.state === "completed" ? "#1d3d2f" : "#1c3340";
+      ctx.strokeStyle =
+        m.state === "completed" ? "#56f08c" : m.state === "selected" ? "#ffffff" : "#4de2ff";
+      ctx.lineWidth = m.state === "selected" ? 3 : 2;
       ctx.beginPath();
-      ctx.arc(0, 0, 18, 0, Math.PI * 2);
+      ctx.arc(0, 0, m.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.rotate(m.angle);
-      ctx.fillStyle = "#ffe680";
+      ctx.fillStyle = m.state === "completed" ? "#ffe680" : "#cbd5e1";
       ctx.fillRect(-4, -14, 8, 28);
       ctx.restore();
     }
 
-    // Moving collectors
+    // Moving collectors (distinct idle, selected, completed states)
     for (const c of state.collectors) {
       ctx.save();
       ctx.translate(c.x, c.y);
-      ctx.fillStyle = c.lit ? "#ffbe3b" : "#355363";
-      ctx.strokeStyle = c.lit ? "#fff3b0" : "#6f92a3";
+      ctx.fillStyle =
+        c.state === "completed" ? "#ffe680" : c.state === "selected" ? "#ffbe3b" : "#355363";
+      ctx.strokeStyle =
+        c.state === "completed" ? "#56f08c" : c.state === "selected" ? "#fff3b0" : "#6f92a3";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -537,6 +571,7 @@
       const target = state.collectors[nearest.targetId];
       if (target) {
         nearest.angle = Math.atan2(target.y - nearest.y, target.x - nearest.x);
+        nearest.state = "completed";
         state.hintActive = false;
         spawnSteam(nearest.x, nearest.y, "rgba(255, 224, 102, 0.85)");
       }
